@@ -1,0 +1,41 @@
+# AWS Technical Essentials Project - Server Monitoring
+# Author: Faheem
+# Account/region used in the lab: us-east-1 (N. Virginia)
+#
+# NOTE: In the lab I carried out these steps in the AWS Management Console.
+# The commands below are the AWS CLI equivalent of those console steps,
+# provided as a reference. Instance: HeavenClassics-Server (i-0c1de8badc8cbbec3)
+
+# ---- Task 1: view CPU utilization for the instance (last hour, 5-minute periods) ----
+aws cloudwatch get-metric-statistics \
+  --namespace AWS/EC2 --metric-name CPUUtilization \
+  --dimensions Name=InstanceId,Value=i-0c1de8badc8cbbec3 \
+  --start-time "$(date -u -d '-1 hour' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+  --period 300 --statistics Average --region us-east-1
+
+# ---- Task 2: SNS topic + email subscription + CloudWatch alarm ----
+aws sns create-topic --name HC-CPU-Alerts --region us-east-1
+aws sns subscribe --topic-arn <TOPIC_ARN> --protocol email \
+  --notification-endpoint HCMonitor@HeavenClassics.com --region us-east-1
+
+aws cloudwatch put-metric-alarm \
+  --alarm-name HC-Low-CPU-Alarm \
+  --alarm-description "Alarm if CPU utilization is below 3% for 3 consecutive 5-minute periods" \
+  --namespace AWS/EC2 --metric-name CPUUtilization \
+  --dimensions Name=InstanceId,Value=i-0c1de8badc8cbbec3 \
+  --statistic Average --period 300 \
+  --evaluation-periods 3 --datapoints-to-alarm 3 \
+  --threshold 3 --comparison-operator LessThanThreshold \
+  --alarm-actions <TOPIC_ARN> --region us-east-1
+
+# ---- Task 3: IAM group with administrator access ----
+aws iam create-group --group-name Administrator-Group
+aws iam attach-group-policy --group-name Administrator-Group \
+  --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+# (In the lab sandbox the attach step was denied by an explicit deny.)
+
+# ---- Task 4: IAM user added to the group ----
+aws iam create-user --user-name heaven-admin-john
+aws iam create-login-profile --user-name heaven-admin-john --password '<CHOOSE_A_STRONG_PASSWORD>'
+aws iam add-user-to-group --user-name heaven-admin-john --group-name Administrator-Group
+# (In the lab sandbox, create-login-profile and add-user-to-group were denied by a service control policy.)
